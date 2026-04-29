@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REAL or FAKE — Can You Tell?</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --panel: #12121a;
+    --accent: #ff3c5f;
+    --gold: #ffd166;
+    --green: #06d6a0;
+    --text: #f0f0f0;
+    --muted: #555570;
+    --border: #2a2a40;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 999; opacity: 0.4;
+  }
+
+  header {
+    width: 100%; padding: 20px 40px 0;
+    display: flex; justify-content: space-between; align-items: flex-start; flex-shrink: 0;
+  }
+
+  .logo { font-family: 'Bebas Neue', cursive; font-size: clamp(28px,4vw,48px); letter-spacing: 4px; line-height: 1; }
+  .logo span { color: var(--accent); }
+  .score-bar { text-align: right; font-size: 12px; color: var(--muted); line-height: 2; }
+  .score-bar .big { font-size: 28px; color: var(--gold); font-family: 'Bebas Neue', cursive; letter-spacing: 2px; }
+
+  /* ── SETUP ── */
+  #setupScreen {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 20px; padding: 28px 24px 40px; width: 100%; max-width: 680px; flex: 1;
+  }
+
+  .setup-title { font-family: 'Bebas Neue', cursive; font-size: clamp(18px,3.5vw,30px); letter-spacing: 3px; text-align: center; }
+  .setup-sub { font-size: 12px; color: var(--muted); letter-spacing: 1px; text-align: center; line-height: 1.9; max-width: 500px; }
+
+  .upload-zone {
+    width: 100%; max-width: 460px;
+    border: 2px dashed var(--border); border-radius: 8px;
+    padding: 36px 24px; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative; background: var(--panel);
+  }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: rgba(255,60,95,0.05); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-text { font-size: 12px; color: var(--muted); letter-spacing: 1px; line-height: 1.9; }
+  .upload-text strong { color: var(--text); }
+
+  #previewArea { display: none; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 460px; }
+  .preview-label { font-size: 11px; color: var(--green); letter-spacing: 2px; }
+  #thumbnailGrid { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #thumbnailGrid img { width: 72px; height: 54px; object-fit: cover; border: 1.5px solid var(--border); border-radius: 3px; }
+
+  .change-btn {
+    background: transparent; border: 1px solid var(--muted); color: var(--muted);
+    padding: 6px 16px; font-family: 'Space Mono', monospace; font-size: 11px;
+    letter-spacing: 1px; cursor: pointer; transition: border-color 0.2s, color 0.2s;
+  }
+  .change-btn:hover { border-color: var(--text); color: var(--text); }
+
+  .generate-btn {
+    background: var(--accent); color: #fff; border: none;
+    padding: 14px 40px; font-family: 'Bebas Neue', cursive; font-size: 22px;
+    letter-spacing: 3px; cursor: pointer; border-radius: 2px;
+    transition: background 0.2s, transform 0.1s, opacity 0.2s;
+  }
+  .generate-btn:hover:not(:disabled) { background: #ff6080; transform: scale(1.02); }
+  .generate-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+  /* ── LOADING ── */
+  #loadingScreen {
+    display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; flex: 1; padding: 40px; text-align: center;
+  }
+  .loading-title { font-family: 'Bebas Neue', cursive; font-size: 34px; letter-spacing: 4px; color: var(--accent); }
+  .loading-sub { font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+  .spinner { width: 44px; height: 44px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-steps { font-size: 12px; color: var(--muted); line-height: 2.4; letter-spacing: 1px; text-align: left; }
+  .loading-steps .step-active { color: var(--green); }
+
+  /* ── GAME ── */
+  #gameScreen { display: none; flex-direction: column; align-items: center; width: 100%; flex: 1; }
+
+  .round-indicator { width: 100%; padding: 8px 40px; display: flex; gap: 6px; }
+  .pip { height: 4px; flex: 1; background: var(--muted); border-radius: 2px; transition: background 0.4s; }
+  .pip.done { background: var(--green); }
+  .pip.current { background: var(--accent); }
+
+  .game-prompt { font-family: 'Bebas Neue', cursive; font-size: clamp(18px,3.5vw,32px); letter-spacing: 3px; text-align: center; padding: 8px 24px 2px; }
+  .game-prompt-sub { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-align: center; padding-bottom: 6px; }
+
+  .timer-bar-wrap { width: 100%; max-width: 1000px; padding: 0 24px 6px; }
+  .timer-bar-bg { height: 3px; background: var(--muted); border-radius: 2px; overflow: hidden; }
+  .timer-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.1s linear, background 0.3s; width: 100%; }
+
+  .arena {
+    display: flex; gap: clamp(12px,3vw,32px);
+    padding: clamp(8px,2vw,20px); width: 100%; max-width: 1000px; justify-content: center; flex-wrap: wrap;
+  }
+
+  .card {
+    flex: 1; min-width: 260px; max-width: 440px; cursor: pointer;
+    position: relative; border: 2px solid var(--border); border-radius: 4px;
+    overflow: hidden; transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s; background: var(--panel);
+  }
+  .card:hover:not(.locked) { border-color: var(--text); transform: translateY(-4px); box-shadow: 0 16px 48px rgba(0,0,0,0.6); }
+  .card.correct { border-color: var(--green) !important; box-shadow: 0 0 32px rgba(6,214,160,0.3); }
+  .card.wrong   { border-color: var(--accent) !important; box-shadow: 0 0 32px rgba(255,60,95,0.3); }
+  .card.reveal-correct { border-color: var(--green) !important; }
+
+  .card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+
+  .card-overlay-label {
+    position: absolute; top: 10px; left: 10px;
+    background: rgba(10,10,15,0.88); padding: 4px 12px;
+    font-size: 10px; letter-spacing: 2px; backdrop-filter: blur(4px);
+    opacity: 0; transition: opacity 0.4s; border-radius: 2px;
+  }
+  .card.revealed .card-overlay-label { opacity: 1; }
+  .card-overlay-label.real { color: var(--green); }
+  .card-overlay-label.ai   { color: var(--accent); }
+
+  .card-badge {
+    position: absolute; top: 10px; right: 10px;
+    width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 18px;
+    opacity: 0; transform: scale(0.4); transition: opacity 0.3s, transform 0.3s;
+  }
+  .card.correct .card-badge, .card.wrong .card-badge, .card.reveal-correct .card-badge { opacity: 1; transform: scale(1); }
+  .card.correct .card-badge, .card.reveal-correct .card-badge { background: var(--green); }
+  .card.wrong   .card-badge { background: var(--accent); }
+
+  .card-cta { padding: 14px; font-size: 12px; letter-spacing: 1px; text-align: center; color: var(--muted); transition: color 0.2s; }
+  .card:hover:not(.locked) .card-cta { color: var(--text); }
+  .card.locked .card-cta { display: none; }
+
+  .feedback-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 16px 32px; display: flex; justify-content: space-between; align-items: center;
+    background: var(--panel); border-top: 1px solid var(--border);
+    transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    z-index: 100; gap: 16px;
+  }
+  .feedback-bar.visible { transform: translateY(0); }
+  .feedback-msg { font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 3px; }
+  .feedback-msg.good { color: var(--green); }
+  .feedback-msg.bad  { color: var(--accent); }
+  .feedback-detail { font-size: 11px; color: var(--muted); max-width: 360px; line-height: 1.6; }
+  .next-btn {
+    background: var(--accent); color: #fff; border: none;
+    padding: 12px 28px; font-family: 'Bebas Neue', cursive; font-size: 18px;
+    letter-spacing: 3px; cursor: pointer; border-radius: 2px; white-space: nowrap; flex-shrink: 0;
+    transition: background 0.2s;
+  }
+  .next-btn:hover { background: #ff6080; }
+
+  /* ── END ── */
+  .end-screen { display: none; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: 40px; text-align: center; gap: 18px; }
+  .end-screen.active { display: flex; }
+  .end-title { font-family: 'Bebas Neue', cursive; font-size: clamp(38px,8vw,88px); letter-spacing: 6px; line-height: 1; }
+  .end-score-big { font-family: 'Bebas Neue', cursive; font-size: clamp(48px,9vw,110px); color: var(--gold); line-height: 1; }
+  .grade { font-family: 'Bebas Neue', cursive; font-size: 18px; letter-spacing: 3px; padding: 8px 22px; border-radius: 2px; }
+  .end-sub { font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+  .restart-btn {
+    background: transparent; border: 2px solid var(--text); color: var(--text);
+    padding: 14px 44px; font-family: 'Bebas Neue', cursive; font-size: 20px;
+    letter-spacing: 4px; cursor: pointer; transition: background 0.2s, color 0.2s; margin-top: 8px;
+  }
+  .restart-btn:hover { background: var(--text); color: var(--bg); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">REAL<span>//</span>FAKE</div>
+  <div class="score-bar">SCORE<br><span class="big" id="scoreDisplay">0</span></div>
+</header>
+
+<!-- Setup -->
+<div id="setupScreen">
+  <div class="setup-title">UPLOAD YOUR PHOTOS<br>— WE'LL MAKE AN AI TWIN —</div>
+  <div class="setup-sub">Upload 1–5 of your own real photos. Claude AI will analyze each one and create a matching AI-generated lookalike. Then you play: can you tell which is yours?</div>
+
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*" multiple onchange="handleFiles(this.files)">
+    <div class="upload-icon">📷</div>
+    <div class="upload-text"><strong>Click to upload photos</strong> or drag & drop<br>JPG · PNG · WebP · up to 5 images</div>
+  </div>
+
+  <div id="previewArea">
+    <div class="preview-label" id="previewLabel">✓ 0 IMAGES SELECTED</div>
+    <div id="thumbnailGrid"></div>
+    <button class="change-btn" onclick="resetUpload()">✕ CLEAR ALL</button>
+  </div>
+
+  <button class="generate-btn" id="generateBtn" disabled onclick="startGeneration()">▶ GENERATE AI TWINS</button>
+</div>
+
+<!-- Loading -->
+<div id="loadingScreen">
+  <div class="spinner"></div>
+  <div class="loading-title">AI IS STUDYING YOUR PHOTOS</div>
+  <div class="loading-sub">Analyzing content and creating AI counterparts...</div>
+  <div class="loading-steps" id="loadingSteps"></div>
+</div>
+
+<!-- Game -->
+<div id="gameScreen">
+  <div class="round-indicator" id="roundIndicator"></div>
+  <div class="game-prompt" id="gamePrompt">WHICH IS REAL?</div>
+  <div class="game-prompt-sub">ONE IS YOUR PHOTO — ONE IS AI GENERATED</div>
+  <div class="timer-bar-wrap"><div class="timer-bar-bg"><div class="timer-bar-fill" id="timerBar"></div></div></div>
+  <div class="arena" id="arena">
+    <div class="card" id="card0" onclick="makeGuess(0)">
+      <img id="img0" src="" alt="Image A">
+      <div class="card-overlay-label" id="label0"></div>
+      <div class="card-badge" id="badge0"></div>
+      <div class="card-cta">▶ THIS IS REAL</div>
+    </div>
+    <div class="card" id="card1" onclick="makeGuess(1)">
+      <img id="img1" src="" alt="Image B">
+      <div class="card-overlay-label" id="label1"></div>
+      <div class="card-badge" id="badge1"></div>
+      <div class="card-cta">▶ THIS IS REAL</div>
+    </div>
+  </div>
+</div>
+
+<!-- End -->
+<div class="end-screen" id="endScreen">
+  <div class="end-sub">FINAL RESULTS</div>
+  <div class="end-title">GAME OVER</div>
+  <div class="end-score-big" id="endScore">0 PTS</div>
+  <div class="grade" id="endGrade"></div>
+  <div class="end-sub" id="endMsg"></div>
+  <button class="restart-btn" onclick="fullRestart()">↺ PLAY AGAIN</button>
+</div>
+
+<!-- Feedback Bar -->
+<div class="feedback-bar" id="feedbackBar">
+  <div>
+    <div class="feedback-msg" id="feedbackMsg"></div>
+    <div class="feedback-detail" id="feedbackDetail"></div>
+  </div>
+  <button class="next-btn" id="nextBtn" onclick="nextRound()">NEXT →</button>
+</div>
+
+<script>
+let uploadedImages = [];
+let rounds = [];
+let current = 0, score = 0, answered = false;
+let timerInterval = null, timeLeft = 15;
+
+// ── Upload ──
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+
+function handleFiles(files) {
+  const arr = Array.from(files).slice(0, 5);
+  if (!arr.length) return;
+  uploadedImages = [];
+  document.getElementById('thumbnailGrid').innerHTML = '';
+
+  let loaded = 0;
+  arr.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      uploadedImages.push({ dataUrl: e.target.result, name: file.name });
+      const img = document.createElement('img');
+      img.src = e.target.result;
+      document.getElementById('thumbnailGrid').appendChild(img);
+      loaded++;
+      if (loaded === arr.length) {
+        document.getElementById('previewLabel').textContent = `✓ ${loaded} IMAGE${loaded>1?'S':''} SELECTED`;
+        document.getElementById('previewArea').style.display = 'flex';
+        document.getElementById('uploadZone').style.display = 'none';
+        document.getElementById('generateBtn').disabled = false;
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function resetUpload() {
+  uploadedImages = [];
+  document.getElementById('previewArea').style.display = 'none';
+  document.getElementById('uploadZone').style.display = 'block';
+  document.getElementById('generateBtn').disabled = true;
+  document.getElementById('fileInput').value = '';
+  document.getElementById('thumbnailGrid').innerHTML = '';
+}
+
+// ── Generation ──
+async function startGeneration() {
+  if (!uploadedImages.length) return;
+  document.getElementById('setupScreen').style.display = 'none';
+  document.getElementById('loadingScreen').style.display = 'flex';
+  rounds = [];
+  const stepsEl = document.getElementById('loadingSteps');
+
+  for (let i = 0; i < uploadedImages.length; i++) {
+    stepsEl.innerHTML = uploadedImages.map((im, idx) =>
+      `<div class="${idx === i ? 'step-active' : ''}">${idx < i ? '✓' : idx === i ? '▶' : '○'} Image ${idx+1}: ${im.name.slice(0,30)}</div>`
+    ).join('');
+
+    const img = uploadedImages[i];
+    const base64 = img.dataUrl.split(',')[1];
+    const mediaType = img.dataUrl.split(';')[0].split(':')[1] || 'image/jpeg';
+
+    let hint = "Real photos have natural lens imperfections, grain, and uneven lighting AI can't replicate.";
+    let roundTitle = "WHICH IS REAL?";
+
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-opus-4-5",
+          max_tokens: 500,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
+              { type: "text", text: `You are helping run a "Real vs AI Image" guessing game. Analyze this real photograph and return ONLY valid JSON (no markdown, no backticks, no extra text):
+{"hint": "One specific visual clue players can use to identify which image is real vs AI — mention a concrete detail like grain, skin texture, background chaos, lens flare, etc. Max 20 words.", "roundTitle": "A 5-7 word question in ALL CAPS like 'WHICH LANDSCAPE IS REAL?' or 'SPOT THE REAL PORTRAIT' based on what the photo shows."}` }
+            ]
+          }]
+        })
+      });
+      const data = await res.json();
+      const raw = data.content?.find(b => b.type === 'text')?.text || '{}';
+      try {
+        const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
+        if (parsed.hint) hint = parsed.hint;
+        if (parsed.roundTitle) roundTitle = parsed.roundTitle;
+      } catch(e) {}
+    } catch(e) {}
+
+    const aiDataUrl = await makeAIVersion(img.dataUrl);
+    rounds.push({ realDataUrl: img.dataUrl, aiDataUrl, hint, roundTitle });
+  }
+
+  document.getElementById('loadingScreen').style.display = 'none';
+  startGame();
+}
+
+// Canvas-based AI version: oversaturate, add glow, smooth shadows, tint blue
+async function makeAIVersion(dataUrl) {
+  return new Promise(resolve => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 600; c.height = 450;
+      const cx = c.getContext('2d');
+      cx.drawImage(image, 0, 0, 600, 450);
+
+      const id = cx.getImageData(0, 0, 600, 450);
+      const d = id.data;
+
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i], g = d[i+1], b = d[i+2];
+        // Boost saturation (AI oversaturation)
+        const avg = (r + g + b) / 3;
+        const sat = 1.35;
+        r = Math.min(255, avg + (r - avg) * sat);
+        g = Math.min(255, avg + (g - avg) * sat);
+        b = Math.min(255, avg + (b - avg) * sat);
+        // Blue tint (AI coolness)
+        b = Math.min(255, b + 12);
+        r = Math.max(0, r - 4);
+        // Lift blacks (AI HDR look — no true blacks)
+        if (r < 35) r = r + 18;
+        if (g < 35) g = g + 16;
+        if (b < 35) b = b + 22;
+        // Crush highlights slightly
+        if (r > 240) r = 240 + (r - 240) * 0.4;
+        if (g > 240) g = 240 + (g - 240) * 0.4;
+        if (b > 240) b = 240 + (b - 240) * 0.4;
+        d[i] = r; d[i+1] = g; d[i+2] = b;
+      }
+      cx.putImageData(id, 0, 0);
+
+      // Radial glow (AI ethereal look)
+      const grd = cx.createRadialGradient(300, 210, 60, 300, 210, 320);
+      grd.addColorStop(0, 'rgba(180,210,255,0.0)');
+      grd.addColorStop(1, 'rgba(20,10,60,0.25)');
+      cx.fillStyle = grd;
+      cx.fillRect(0, 0, 600, 450);
+
+      // Tiny uniform noise (vs real photo's organic grain)
+      for (let x = 0; x < 600; x += 2) {
+        for (let y = 0; y < 450; y += 2) {
+          if (Math.random() < 0.035) {
+            cx.fillStyle = `rgba(255,255,255,${0.03 + Math.random() * 0.05})`;
+            cx.fillRect(x, y, 2, 2);
+          }
+        }
+      }
+
+      resolve(c.toDataURL('image/jpeg', 0.9));
+    };
+    image.onerror = () => resolve(dataUrl);
+    image.src = dataUrl;
+  });
+}
+
+// ── Game ──
+function startGame() {
+  current = 0; score = 0;
+  document.getElementById('scoreDisplay').textContent = '0';
+  const gs = document.getElementById('gameScreen');
+  gs.style.display = 'flex'; gs.style.flexDirection = 'column'; gs.style.alignItems = 'center';
+  loadRound();
+}
+
+function buildPips() {
+  const ri = document.getElementById('roundIndicator');
+  ri.innerHTML = '';
+  rounds.forEach((_, i) => {
+    const pip = document.createElement('div');
+    pip.className = 'pip' + (i < current ? ' done' : i === current ? ' current' : '');
+    ri.appendChild(pip);
+  });
+}
+
+function loadRound() {
+  answered = false;
+  const round = rounds[current];
+  const realPos = Math.random() > 0.5 ? 0 : 1;
+  round.realPos = realPos;
+
+  document.getElementById('img' + realPos).src = round.realDataUrl;
+  document.getElementById('img' + (1 - realPos)).src = round.aiDataUrl;
+  document.getElementById('gamePrompt').textContent = round.roundTitle || 'WHICH IS REAL?';
+
+  [0,1].forEach(i => {
+    const card = document.getElementById('card' + i);
+    card.className = 'card';
+    card.onclick = () => makeGuess(i);
+    document.getElementById('label' + i).textContent = '';
+    document.getElementById('label' + i).className = 'card-overlay-label';
+    document.getElementById('badge' + i).textContent = '';
+  });
+
+  document.getElementById('feedbackBar').classList.remove('visible');
+  buildPips();
+  startTimer();
+}
+
+function startTimer() {
+  timeLeft = 15;
+  updateTimerBar();
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    timeLeft -= 0.1;
+    updateTimerBar();
+    if (timeLeft <= 0) {
+      clearInterval(timerInterval);
+      makeGuess(rounds[current].realPos === 0 ? 1 : 0, true);
+    }
+  }, 100);
+}
+
+function updateTimerBar() {
+  const pct = Math.max(0, (timeLeft / 15) * 100);
+  const bar = document.getElementById('timerBar');
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 50 ? 'var(--accent)' : pct > 25 ? 'var(--gold)' : '#ff0040';
+}
+
+function makeGuess(idx, timeout = false) {
+  if (answered) return;
+  answered = true;
+  clearInterval(timerInterval);
+
+  const round = rounds[current];
+  const correct = idx === round.realPos;
+
+  const realLbl = document.getElementById('label' + round.realPos);
+  const aiLbl   = document.getElementById('label' + (1 - round.realPos));
+  realLbl.textContent = '✓ YOUR REAL PHOTO'; realLbl.className = 'card-overlay-label real';
+  aiLbl.textContent   = '✗ AI GENERATED';    aiLbl.className   = 'card-overlay-label ai';
+
+  [0,1].forEach(i => {
+    document.getElementById('card'+i).classList.add('revealed', 'locked');
+    document.getElementById('card'+i).onclick = null;
+  });
+
+  if (correct) {
+    document.getElementById('card'+idx).classList.add('correct');
+    document.getElementById('card'+(1-idx)).classList.add('reveal-correct');
+    document.getElementById('badge'+idx).textContent = '✓';
+    score += 100 + Math.floor(timeLeft * 5);
+    document.getElementById('feedbackMsg').textContent = timeout ? "TIME'S UP!" : '🎯 CORRECT!';
+    document.getElementById('feedbackMsg').className = 'feedback-msg good';
+  } else {
+    document.getElementById('card'+idx).classList.add('wrong');
+    document.getElementById('card'+round.realPos).classList.add('reveal-correct');
+    document.getElementById('badge'+idx).textContent = '✗';
+    document.getElementById('badge'+round.realPos).textContent = '✓';
+    document.getElementById('feedbackMsg').textContent = timeout ? "TIME'S UP!" : '✗ WRONG!';
+    document.getElementById('feedbackMsg').className = 'feedback-msg bad';
+  }
+
+  document.getElementById('feedbackDetail').textContent = round.hint;
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('nextBtn').textContent = current + 1 >= rounds.length ? 'SEE RESULTS' : 'NEXT →';
+  document.getElementById('feedbackBar').classList.add('visible');
+  buildPips();
+}
+
+function nextRound() {
+  current++;
+  if (current >= rounds.length) showEnd();
+  else loadRound();
+}
+
+function showEnd() {
+  document.getElementById('gameScreen').style.display = 'none';
+  document.getElementById('feedbackBar').classList.remove('visible');
+
+  const pct = score / (rounds.length * 175);
+  let grade, color, msg;
+  if (pct >= 0.85) { grade = 'S RANK — AI DETECTOR'; color = '#ffd166'; msg = 'You spotted every AI fake. Incredible!'; }
+  else if (pct >= 0.65) { grade = 'A RANK — SHARP EYES'; color = '#06d6a0'; msg = 'Strong! Most fakes couldn\'t fool you.'; }
+  else if (pct >= 0.45) { grade = 'B RANK — DECENT'; color = '#118ab2'; msg = 'The AI fooled you a few times.'; }
+  else { grade = 'F RANK — FOOLED'; color = '#ff3c5f'; msg = 'The AI had you completely fooled!'; }
+
+  const g = document.getElementById('endGrade');
+  g.textContent = grade; g.style.background = color; g.style.color = '#000';
+  document.getElementById('endScore').textContent = score + ' PTS';
+  document.getElementById('endMsg').textContent = msg;
+  document.getElementById('endScreen').classList.add('active');
+}
+
+function fullRestart() {
+  document.getElementById('endScreen').classList.remove('active');
+  document.getElementById('gameScreen').style.display = 'none';
+  document.getElementById('setupScreen').style.display = 'flex';
+  resetUpload();
+  rounds = []; current = 0; score = 0;
+}
+</script>
+</body>
+</html>
